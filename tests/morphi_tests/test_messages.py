@@ -3,6 +3,8 @@ import io
 import json
 from unittest import mock
 
+from babel.messages.catalog import Catalog
+from babel.messages.mofile import write_mo
 import babel.support
 import pytest
 from setuptools import Distribution
@@ -153,6 +155,28 @@ class TestMessagesManagerManager:
     )
     def test_ngettext(self, _n, num, expected):
         assert expected == _n('{num} is {word}', '{num} are {word}', num, word='hello')
+
+    def test_ngettext_uses_catalog_plural_forms(self, manager):
+        messages = ('{name}: {num} file', '{name}: {num} files')
+        catalog = Catalog(locale='cs')
+        catalog.add(
+            messages,
+            ('{name}: {num} soubor', '{name}: {num} soubory', '{name}: {num} souborů'),
+        )
+        mo = io.BytesIO()
+        write_mo(mo, catalog)
+        mo.seek(0)
+
+        lazy = manager.lazy_ngettext(*messages, 5, name='Ada')
+        manager.translations = babel.support.Translations(mo)
+        assert 'Ada: 1 soubor' == manager.ngettext(*messages, 1, name='Ada')
+        assert 'Ada: 2 soubory' == manager.ngettext(*messages, 2, name='Ada')
+        assert 'Ada: 5 souborů' == str(lazy)
+
+    def test_ngettext_without_translations(self, manager):
+        manager.translations = None
+        assert '1 file' == manager.ngettext('{num} file', '{num} files', 1)
+        assert '2 files' == manager.ngettext('{num} file', '{num} files', 2)
 
 
 class TestMessagesManagerFindMoFilename:
